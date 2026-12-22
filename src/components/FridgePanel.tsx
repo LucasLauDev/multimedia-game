@@ -237,11 +237,13 @@ export function FridgePanel({
                 ✕ Close
               </button>
             </div>
-            <img src={assetUrl('/game-assets/references/Food_pyramid.jpeg')} alt="Food Pyramid Chart" />
-            <p className="lightbox-tip">
-              Eat MORE from the bottom green & yellow rows (Fruits, Vegetables, Whole Grains), moderate Protein &
-              Dairy, and the LEAST from the pink Sugars top!
-            </p>
+            <div className="pyramid-lightbox-body">
+              <img src={assetUrl('/game-assets/references/Food_pyramid.jpeg')} alt="Food Pyramid Chart" />
+              <p className="lightbox-tip">
+                Eat MORE from the bottom green & yellow rows (Fruits, Vegetables, Whole Grains), moderate Protein &
+                Dairy, and the LEAST from the pink Sugars top!
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -250,68 +252,70 @@ export function FridgePanel({
       {lastReport && (
         <div className="overlay-modal" onClick={() => setLastReport(null)}>
           <div className="diet-report-card" onClick={(e) => e.stopPropagation()}>
-            <div className={`grade-medal grade-${lastReport.evalResult.grade}`}>
-              <span>Grade {lastReport.evalResult.grade}</span>
-            </div>
-            <h3>{lastReport.evalResult.title}</h3>
-            <div className="stars-row" aria-label={`${lastReport.evalResult.stars} out of 5 stars`}>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <span key={i} className={i < lastReport.evalResult.stars ? 'star-lit' : 'star-dim'}>
-                  ★
-                </span>
-              ))}
-            </div>
-            <p className="report-summary">{lastReport.evalResult.summary}</p>
+            <div className="diet-report-body">
+              <div className={`grade-medal grade-${lastReport.evalResult.grade}`}>
+                <span>Grade {lastReport.evalResult.grade}</span>
+              </div>
+              <h3>{lastReport.evalResult.title}</h3>
+              <div className="stars-row" aria-label={`${lastReport.evalResult.stars} out of 5 stars`}>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <span key={i} className={i < lastReport.evalResult.stars ? 'star-lit' : 'star-dim'}>
+                    ★
+                  </span>
+                ))}
+              </div>
+              <p className="report-summary">{lastReport.evalResult.summary}</p>
 
-            <div className="eaten-plate-strip">
-              {lastReport.foods.map((f, idx) => (
-                <div key={`${f.id}-${idx}`} className="eaten-mini">
-                  <img src={assetUrl(f.image)} alt={f.name} />
-                  <span>{f.name}</span>
+              <div className="eaten-plate-strip">
+                {lastReport.foods.map((f, idx) => (
+                  <div key={`${f.id}-${idx}`} className="eaten-mini">
+                    <img src={assetUrl(f.image)} alt={f.name} />
+                    <span>{f.name}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="report-deltas-grid">
+                <div className={`delta-pill ${lastReport.evalResult.heartDelta >= 0 ? 'pos' : 'neg'}`}>
+                  <span>Hearts</span>
+                  <strong>
+                    {lastReport.evalResult.heartDelta >= 0 ? '+' : ''}
+                    {lastReport.evalResult.heartDelta} ❤️
+                  </strong>
                 </div>
-              ))}
-            </div>
-
-            <div className="report-deltas-grid">
-              <div className={`delta-pill ${lastReport.evalResult.heartDelta >= 0 ? 'pos' : 'neg'}`}>
-                <span>Hearts</span>
-                <strong>
-                  {lastReport.evalResult.heartDelta >= 0 ? '+' : ''}
-                  {lastReport.evalResult.heartDelta} ❤️
-                </strong>
+                <div className={`delta-pill ${lastReport.evalResult.newZone === 'healthy' ? 'pos' : 'neg'}`}>
+                  <span>Fullness</span>
+                  <strong>
+                    +{lastReport.evalResult.fullnessDelta}% ({lastReport.evalResult.newFullness}%)
+                  </strong>
+                </div>
+                <div className="delta-pill coin">
+                  <span>Coins</span>
+                  <strong>+{lastReport.evalResult.coinsEarned} 🪙</strong>
+                </div>
               </div>
-              <div className={`delta-pill ${lastReport.evalResult.newZone === 'healthy' ? 'pos' : 'neg'}`}>
-                <span>Fullness</span>
-                <strong>
-                  +{lastReport.evalResult.fullnessDelta}% ({lastReport.evalResult.newFullness}%)
-                </strong>
-              </div>
-              <div className="delta-pill coin">
-                <span>Coins</span>
-                <strong>+{lastReport.evalResult.coinsEarned} 🪙</strong>
-              </div>
-            </div>
 
-            <ul className="report-highlights">
-              {lastReport.evalResult.highlights.map((h, i) => (
-                <li key={i}>{h}</li>
-              ))}
-            </ul>
+              <ul className="report-highlights">
+                {lastReport.evalResult.highlights.map((h, i) => (
+                  <li key={i}>{h}</li>
+                ))}
+              </ul>
 
-            <div className="report-modal-btns">
-              <button type="button" className="candy-btn blue" onClick={() => setLastReport(null)}>
-                🍽️ Make Another Dish
-              </button>
-              <button
-                type="button"
-                className="candy-btn green"
-                onClick={() => {
-                  setLastReport(null);
-                  onGoHome();
-                }}
-              >
-                🏠 Back to My Room
-              </button>
+              <div className="report-modal-btns">
+                <button type="button" className="candy-btn blue" onClick={() => setLastReport(null)}>
+                  🍽️ Make Another Dish
+                </button>
+                <button
+                  type="button"
+                  className="candy-btn green"
+                  onClick={() => {
+                    setLastReport(null);
+                    onGoHome();
+                  }}
+                >
+                  🏠 Back to My Room
+                </button>
+              </div>
             </div>
           </div>
         </div>

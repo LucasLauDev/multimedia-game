@@ -1,7 +1,7 @@
 import { assetUrl } from '../utils/assetUrl';
 import { BODY_STATES, type BodyStateId } from '../game/rig';
 import { getFullnessZone } from '../data/gameWorld';
-import { clampCoins, type GameStats } from '../systems/storage';
+import { type GameStats } from '../systems/storage';
 
 interface StatusHudProps {
   characterName: string;
@@ -70,7 +70,6 @@ function MinecraftDrumstickIcon({ fill, tint }: { fill: 'full' | 'half' | 'empty
 export function StatusHud({ characterName, bodyState, stats, onOpenCharacterSettings }: StatusHudProps) {
   const bodyObj = BODY_STATES.find((b) => b.id === bodyState) ?? BODY_STATES[0];
   const zoneInfo = getFullnessZone(stats.fullness);
-  const safeCoins = clampCoins(stats.coins);
 
   const renderUnits = (pct: number) => {
     const out: ('full' | 'half' | 'empty')[] = [];
@@ -88,66 +87,82 @@ export function StatusHud({ characterName, bodyState, stats, onOpenCharacterSett
   const fullnessUnits = renderUnits(stats.fullness);
   const drumstickColor = zoneInfo.zone === 'healthy' ? '#22c55e' : '#ef4444';
 
-  const bodyFriendlyLabel =
-    bodyState === 'healthy' ? 'Healthy Fit' : bodyState === 'medium' ? 'Chubby / Medium' : 'Obesity Alert';
+  const heartsLow = stats.hearts < 60;
+  const bodyFriendlyLabel = heartsLow
+    ? 'Unhealthy'
+    : bodyState === 'healthy'
+      ? 'Healthy Fit'
+      : bodyState === 'medium'
+        ? 'Chubby / Medium'
+        : 'Obesity Alert';
+  const pillColor = heartsLow ? '#ef4444' : bodyObj.color;
 
   return (
     <header className="game-hud" aria-label="Character Status Bar">
-      {/* Identity & Body Wellness */}
-      <button
-        type="button"
-        className="hud-hero-chip"
-        onClick={onOpenCharacterSettings}
-        title="Click to customize character"
-      >
-        <img src={assetUrl('/game-assets/icons/badge-logo.png')} alt="" className="hud-logo-img" />
-        <div className="hud-hero-meta">
-          <span className="hud-hero-name">{characterName || 'Hero'}</span>
-          <span className={`hud-body-pill body-${bodyState}`} style={{ '--b-col': bodyObj.color } as React.CSSProperties}>
-            {bodyFriendlyLabel}
-          </span>
-        </div>
-      </button>
+      <div className="hud-primary-row">
+        {/* Identity & Body Wellness */}
+        <button
+          type="button"
+          className="hud-hero-chip"
+          onClick={onOpenCharacterSettings}
+          title="Click to customize character"
+        >
+          <img src={assetUrl('/game-assets/icons/badge-logo.png')} alt="" className="hud-logo-img" />
+          <div className="hud-hero-meta">
+            <span className="hud-hero-name">{characterName || 'Hero'}</span>
+            <span
+              className={`hud-body-pill body-${heartsLow ? 'unhealthy' : bodyState}`}
+              style={{ '--b-col': pillColor } as React.CSSProperties}
+              title={
+                heartsLow
+                  ? 'Hearts are below 60, so your hero looks unhealthy until hearts recover.'
+                  : 'Body wellness from your current weight score: Healthy Fit, Chubby / Medium, or Obesity Alert'
+              }
+            >
+              {bodyFriendlyLabel}
+            </span>
+          </div>
+        </button>
 
-      {/* Minecraft Hearts Bar */}
-      <div className="hud-stat-box" title="Hearts drop from unhealthy treats, overeating, or exercising without enough energy!">
-        <div className="hud-stat-top">
-          <span className="hud-stat-title">❤️ Hearts</span>
-          <span className="hud-stat-num">{Math.round(stats.hearts)}/100</span>
+        {/* Minecraft Hearts Bar */}
+        <div className="hud-stat-box" title="Hearts drop from unhealthy treats, overeating, or exercising without enough energy!">
+          <div className="hud-stat-top">
+            <span className="hud-stat-title">❤️ Hearts</span>
+            <span className="hud-stat-num">{Math.round(stats.hearts)}/100</span>
+          </div>
+          <div className="mc-icons-row">
+            {heartUnits.map((u, idx) => (
+              <MinecraftHeartIcon key={idx} fill={u} />
+            ))}
+          </div>
         </div>
-        <div className="mc-icons-row">
-          {heartUnits.map((u, idx) => (
-            <MinecraftHeartIcon key={idx} fill={u} />
-          ))}
+
+        {/* Minecraft Fullness / Hunger Bar (Red -> Green -> Red) */}
+        <div
+          className={`hud-stat-box fullness-box zone-${zoneInfo.zone}`}
+          title={zoneInfo.advice}
+        >
+          <div className="hud-stat-top">
+            <span className="hud-stat-title">🍗 Fullness</span>
+            <span className={`zone-tag zone-${zoneInfo.zone}`}>
+              {zoneInfo.shortLabel} ({Math.round(stats.fullness)}%)
+            </span>
+          </div>
+          <div className="mc-icons-row">
+            {fullnessUnits.map((u, idx) => (
+              <MinecraftDrumstickIcon key={idx} fill={u} tint={drumstickColor} />
+            ))}
+          </div>
+          {/* Red -> Green -> Red Spectrum Track */}
+          <div className="rgr-spectrum" aria-label="Red to Green to Red Fullness Zone Gauge">
+            <div className="rgr-seg rgr-red-left">Hungry</div>
+            <div className="rgr-seg rgr-green-mid">Healthy Zone</div>
+            <div className="rgr-seg rgr-red-right">Overfull</div>
+            <div className="rgr-marker" style={{ left: `${Math.max(2, Math.min(98, stats.fullness))}%` }} />
+          </div>
         </div>
       </div>
 
-      {/* Minecraft Fullness / Hunger Bar (Red -> Green -> Red) */}
-      <div
-        className={`hud-stat-box fullness-box zone-${zoneInfo.zone}`}
-        title={zoneInfo.advice}
-      >
-        <div className="hud-stat-top">
-          <span className="hud-stat-title">🍗 Fullness / Hunger</span>
-          <span className={`zone-tag zone-${zoneInfo.zone}`}>
-            {zoneInfo.shortLabel} ({Math.round(stats.fullness)}%)
-          </span>
-        </div>
-        <div className="mc-icons-row">
-          {fullnessUnits.map((u, idx) => (
-            <MinecraftDrumstickIcon key={idx} fill={u} tint={drumstickColor} />
-          ))}
-        </div>
-        {/* Red -> Green -> Red Spectrum Track */}
-        <div className="rgr-spectrum" aria-label="Red to Green to Red Fullness Zone Gauge">
-          <div className="rgr-seg rgr-red-left">Hungry</div>
-          <div className="rgr-seg rgr-green-mid">Healthy Zone</div>
-          <div className="rgr-seg rgr-red-right">Overfull</div>
-          <div className="rgr-marker" style={{ left: `${Math.max(2, Math.min(98, stats.fullness))}%` }} />
-        </div>
-      </div>
-
-      {/* Stamina & Coins */}
       <div className="hud-right-group">
         <div className="hud-stamina-pill" title="Exercise stamina — rest if low so you don't over-exercise and lose Hearts!">
           <div className="stamina-head">
@@ -159,14 +174,6 @@ export function StatusHud({ characterName, bodyState, stats, onOpenCharacterSett
               className={`stamina-fill ${stats.stamina <= 20 ? 'low' : ''}`}
               style={{ width: `${stats.stamina}%` }}
             />
-          </div>
-        </div>
-
-        <div className="hud-coins-pill" aria-label={`${safeCoins} Coins`}>
-          <span className="coin-gleam">🪙</span>
-          <div className="coin-text">
-            <span className="coin-count">{safeCoins}</span>
-            <span className="coin-sub">Coins</span>
           </div>
         </div>
       </div>

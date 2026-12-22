@@ -261,11 +261,14 @@ export function evaluateMealDish(foods: FoodItem[], currentFullness: number): Me
 
 // ==================== ROOM DECORATIONS STORE ====================
 export type DecorationCategory = 'rugs' | 'wall' | 'plants' | 'toys';
+export type PlacementKind = 'floor' | 'wall' | 'bed';
 
 export interface RoomDecoration {
   id: string;
   name: string;
   category: DecorationCategory;
+  placement: PlacementKind;
+  extraPlacements?: PlacementKind[];
   price: number;
   icon: string;
   description: string;
@@ -286,6 +289,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'rainbow-rug',
     name: 'Rainbow Star Rug',
     category: 'rugs',
+    placement: 'floor',
     price: 20,
     icon: '🌈',
     description: 'A soft pastel rainbow rug right in the middle of your room!',
@@ -295,6 +299,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'soccer-mat',
     name: 'Champion Soccer Mat',
     category: 'rugs',
+    placement: 'floor',
     price: 25,
     icon: '⚽',
     description: 'Sporty green turf mat that inspires daily movement.',
@@ -304,6 +309,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'pyramid-poster',
     name: 'Healthy Hero Poster',
     category: 'wall',
+    placement: 'wall',
     price: 15,
     icon: '🦸',
     description: 'Colorful wall poster reminding you to eat smart and stay strong!',
@@ -313,6 +319,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'space-clock',
     name: 'Sunny Planet Clock',
     category: 'wall',
+    placement: 'wall',
     price: 30,
     icon: '🪐',
     description: 'Cheerful ringed planet wall clock for active play schedules.',
@@ -322,6 +329,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'trophy-shelf',
     name: 'Golden Star Banner',
     category: 'wall',
+    placement: 'wall',
     price: 35,
     icon: '🏆',
     description: 'Sparkling champion pennant hanging proudly by the window.',
@@ -331,6 +339,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'sunflower-pot',
     name: 'Happy Sunflower Pot',
     category: 'plants',
+    placement: 'floor',
     price: 20,
     icon: '🌻',
     description: 'Bright blooming sunflower that brings fresh nature indoors.',
@@ -340,6 +349,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'star-lamp',
     name: 'Cozy Starlight Lamp',
     category: 'plants',
+    placement: 'floor',
     price: 35,
     icon: '🌟',
     description: 'Warm glowing floor lamp for relaxing bedtime reading.',
@@ -349,6 +359,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'monstera-plant',
     name: 'Leafy Green Sprout',
     category: 'plants',
+    placement: 'floor',
     price: 25,
     icon: '🪴',
     description: 'Lush potted plant sitting neatly beside the sunny window.',
@@ -358,6 +369,8 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'teddy-buddy',
     name: 'Cuddly Bear Buddy',
     category: 'toys',
+    placement: 'floor',
+    extraPlacements: ['bed'],
     price: 30,
     icon: '🧸',
     description: 'Smiling plush teddy bear cheering on your healthy habits!',
@@ -367,6 +380,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'sports-ball',
     name: 'Bouncy Basketball',
     category: 'toys',
+    placement: 'floor',
     price: 20,
     icon: '🏀',
     description: 'Ready for outdoor hoops and active cardio fun!',
@@ -376,6 +390,7 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'globe-stand',
     name: 'Explorer World Globe',
     category: 'toys',
+    placement: 'floor',
     price: 40,
     icon: '🌍',
     description: 'Spin the globe and discover healthy foods around the world!',
@@ -385,6 +400,8 @@ export const ROOM_DECORATIONS: RoomDecoration[] = [
     id: 'kitty-cushion',
     name: 'Sleepy Kitty Cushion',
     category: 'toys',
+    placement: 'floor',
+    extraPlacements: ['bed'],
     price: 50,
     icon: '🐱',
     description: 'Adorable purring kitty floor pillow—everyone’s favorite reward!',

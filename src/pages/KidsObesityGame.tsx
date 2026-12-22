@@ -4,7 +4,6 @@ import type { FoodItem } from '../data/gameAssets';
 import {
   bodyStateFromWeight,
   getAutoCharacterExpression,
-  getFullnessZone,
   type LearningVideo,
   type MealEvaluation,
   type RoomDecoration,
@@ -420,6 +419,22 @@ export function KidsObesityGame() {
         placedDecorations: isPlaced
           ? prev.placedDecorations.filter((x) => x !== id)
           : [...prev.placedDecorations, id],
+        decorationPositions: isPlaced
+          ? Object.fromEntries(Object.entries(prev.decorationPositions ?? {}).filter(([key]) => key !== id))
+          : (prev.decorationPositions ?? {}),
+      };
+    });
+  };
+
+  const handleMoveDecoration = (id: string, x: number, y: number) => {
+    setState((prev) => {
+      if (!prev.placedDecorations.includes(id)) return prev;
+      return {
+        ...prev,
+        decorationPositions: {
+          ...(prev.decorationPositions ?? {}),
+          [id]: { x, y },
+        },
       };
     });
   };
@@ -490,11 +505,10 @@ export function KidsObesityGame() {
       look: effectiveLook,
       exercise: state.activeExercise,
       placedDecorations: state.placedDecorations,
+      decorationPositions: state.decorationPositions ?? {},
     }),
-    [state.character.name, effectiveLook, state.activeExercise, state.placedDecorations]
+    [state.character.name, effectiveLook, state.activeExercise, state.placedDecorations, state.decorationPositions]
   );
-
-  const fullnessZone = getFullnessZone(state.stats.fullness);
 
   if (!loaded) {
     return (
@@ -532,6 +546,7 @@ export function KidsObesityGame() {
             fullScreen={true}
             mealAnim={mealAnim}
             noticeEvent={noticeEvent}
+            onDecorationMoved={handleMoveDecoration}
           />
         </div>
       )}
@@ -572,9 +587,6 @@ export function KidsObesityGame() {
           <div className="room-overlay-layer">
             {/* Floating Room Wellness & Exercise Stop Pill */}
             <div className="room-floating-pills">
-              <span className={`floating-zone-pill zone-${fullnessZone.zone}`}>
-                {fullnessZone.zone === 'healthy' ? '💚' : '🚨'} {fullnessZone.label}
-              </span>
               {state.activeExercise !== 'standing' && (
                 <button
                   type="button"
@@ -591,6 +603,7 @@ export function KidsObesityGame() {
               <NarratorBar
                 audioPrefs={state.audio}
                 onToggleMute={() => handleUpdateAudio({ narration: !state.audio.narration })}
+                onEnableNarration={() => handleUpdateAudio({ narration: true })}
               />
             </div>
           </div>
@@ -666,6 +679,7 @@ export function KidsObesityGame() {
               <NarratorBar
                 audioPrefs={state.audio}
                 onToggleMute={() => handleUpdateAudio({ narration: !state.audio.narration })}
+                onEnableNarration={() => handleUpdateAudio({ narration: true })}
               />
             </div>
           </main>

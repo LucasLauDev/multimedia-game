@@ -1,4 +1,5 @@
 import { defaultLook, type BodyStateId, type ExerciseId, type Gender, type Look } from '../game/rig.ts';
+import { isPlacementValid } from '../data/roomPlacement.ts';
 
 function bodyFromWeightScoreFallback(score: number): BodyStateId {
   if (score >= 70) return 'obesity';
@@ -28,12 +29,18 @@ export interface GameStats {
   workoutsDone: number;
 }
 
+export interface DecorationPosition {
+  x: number;
+  y: number;
+}
+
 export interface SavedGameState {
   version: number;
   character: CharacterProfile;
   stats: GameStats;
   ownedDecorations: string[];
   placedDecorations: string[];
+  decorationPositions: Record<string, DecorationPosition>;
   rewardedVideos: string[];
   audio: AudioPrefs;
   activeExercise: ExerciseId;
@@ -76,6 +83,7 @@ export function createInitialGameState(): SavedGameState {
     },
     ownedDecorations: [],
     placedDecorations: [],
+    decorationPositions: {},
     rewardedVideos: [],
     audio: {
       narration: true,
@@ -116,6 +124,21 @@ export function sanitizeGameState(raw: unknown): SavedGameState {
   const placed = Array.isArray(obj.placedDecorations)
     ? Array.from(new Set(obj.placedDecorations.filter((x): x is string => typeof x === 'string' && owned.includes(x))))
     : [];
+  const decorationPositions: Record<string, DecorationPosition> = {};
+  if (obj.decorationPositions && typeof obj.decorationPositions === 'object') {
+    for (const [id, pos] of Object.entries(obj.decorationPositions)) {
+      if (!placed.includes(id) || !pos || typeof pos !== 'object') continue;
+      const x = Number((pos as DecorationPosition).x);
+      const y = Number((pos as DecorationPosition).y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const next = {
+        x: Math.max(0.04, Math.min(0.96, x)),
+        y: Math.max(0.06, Math.min(0.94, y)),
+      };
+      if (!isPlacementValid(id, next.x, next.y)) continue;
+      decorationPositions[id] = next;
+    }
+  }
   const videos = Array.isArray(obj.rewardedVideos)
     ? Array.from(new Set(obj.rewardedVideos.filter((x): x is string => typeof x === 'string')))
     : [];
@@ -138,6 +161,7 @@ export function sanitizeGameState(raw: unknown): SavedGameState {
     },
     ownedDecorations: owned,
     placedDecorations: placed,
+    decorationPositions,
     rewardedVideos: videos,
     audio: {
       narration: typeof obj.audio?.narration === 'boolean' ? obj.audio.narration : true,

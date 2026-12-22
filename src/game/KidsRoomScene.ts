@@ -3,6 +3,12 @@ import { assetUrl } from '../utils/assetUrl';
 import { FOODS, type FoodItem } from '../data/gameAssets';
 import { ROOM_DECORATIONS } from '../data/gameWorld';
 import {
+  getDecorationNormBox,
+  isPlacementValid,
+  resolveDropPlacement,
+  type PlacementMetrics,
+} from '../data/roomPlacement';
+import {
   EXERCISES,
   SW,
   buildFigure,
@@ -19,6 +25,7 @@ export interface KidsRoomSceneProps {
   look: Look;
   exercise: ExerciseId;
   placedDecorations: string[];
+  decorationPositions?: Record<string, { x: number; y: number }>;
 }
 
 export interface MealBatchAnim {
@@ -36,6 +43,21 @@ export interface FloatingNoticeEvent {
 
 const REF_W = 800;
 const REF_H = 460;
+
+const DECO_HIT: Record<string, { hw: number; hh: number; ox?: number; oy?: number }> = {
+  'rainbow-rug': { hw: 110, hh: 30, oy: 4 },
+  'soccer-mat': { hw: 66, hh: 24 },
+  'pyramid-poster': { hw: 38, hh: 48 },
+  'space-clock': { hw: 34, hh: 24 },
+  'trophy-shelf': { hw: 30, hh: 32 },
+  'sunflower-pot': { hw: 24, hh: 42, oy: -16 },
+  'star-lamp': { hw: 24, hh: 52, oy: -16 },
+  'monstera-plant': { hw: 24, hh: 32, oy: -8 },
+  'teddy-buddy': { hw: 26, hh: 30 },
+  'sports-ball': { hw: 20, hh: 20 },
+  'globe-stand': { hw: 22, hh: 26 },
+  'kitty-cushion': { hw: 28, hh: 22 },
+};
 
 function drawPrims(g: Phaser.GameObjects.Graphics, prims: Prim[]) {
   const path = (p: number[]) => {
@@ -99,7 +121,22 @@ export class KidsRoomScene extends Phaser.Scene {
     look: defaultLook('male'),
     exercise: 'standing',
     placedDecorations: [],
+    decorationPositions: {},
   };
+
+  private onDecorationMoved: ((id: string, x: number, y: number) => void) | null = null;
+  private dragDecoId: string | null = null;
+  private dragDecoOffsetX = 0;
+  private dragDecoOffsetY = 0;
+  private dragStartPos: { x: number; y: number } | null = null;
+  private dragPlacementValid = true;
+  private placeAnim: {
+    id: string;
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    elapsed: number;
+    duration: number;
+  } | null = null;
 
   private shown: 'front' | 'side' = 'front';
   private target: 'front' | 'side' = 'front';
@@ -111,6 +148,13 @@ export class KidsRoomScene extends Phaser.Scene {
 
   private vw = REF_W;
   private vh = REF_H;
+  private panX = 0;
+  private panY = 0;
+  private dragging = false;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private panStartX = 0;
+  private panStartY = 0;
 
   private bgImage!: Phaser.GameObjects.Image;
   private decoBack!: Phaser.GameObjects.Graphics;
@@ -118,6 +162,8 @@ export class KidsRoomScene extends Phaser.Scene {
   private shadow!: Phaser.GameObjects.Ellipse;
   private fig!: Phaser.GameObjects.Graphics;
   private decoFront!: Phaser.GameObjects.Graphics;
+  private placeGuide!: Phaser.GameObjects.Graphics;
+  private nameTagBorder!: Phaser.GameObjects.Graphics;
   private nameTag!: Phaser.GameObjects.Text;
 
   private pendingMeals: MealBatchAnim[] = [];
@@ -147,6 +193,8 @@ export class KidsRoomScene extends Phaser.Scene {
     this.shadow = this.add.ellipse(this.vw / 2, this.vh * 0.84, 130, 22, 0x1e293b, 0.24).setDepth(5);
     this.fig = this.add.graphics().setDepth(10);
     this.decoFront = this.add.graphics().setDepth(12);
+    this.placeGuide = this.add.graphics().setDepth(18);
+    this.nameTagBorder = this.add.graphics().setDepth(29);
 
     this.nameTag = this.add
       .text(this.vw / 2, 44, '', {
@@ -154,7 +202,6 @@ export class KidsRoomScene extends Phaser.Scene {
         fontSize: '16px',
         fontStyle: 'bold',
         color: '#1e293b',
-        backgroundColor: '#fffbebeb',
         padding: { x: 14, y: 6 },
       })
       .setOrigin(0.5)
@@ -163,8 +210,61 @@ export class KidsRoomScene extends Phaser.Scene {
     this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
       this.vw = Math.max(300, gameSize.width);
       this.vh = Math.max(260, gameSize.height);
+      this.clampPan();
       this.layoutBackgroundAndHero();
     });
+
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.placeAnim) this.finishPlaceAnim();
+      const hitId = this.hitDecoration(pointer.x, pointer.y);
+      if (hitId) {
+        const pos = this.getDecorationScreenPos(hitId);
+        this.dragDecoId = hitId;
+        this.dragDecoOffsetX = pointer.x - pos.x;
+        this.dragDecoOffsetY = pointer.y - pos.y;
+        this.dragStartPos = { ...this.getDecorationNormPos(hitId) };
+        this.dragPlacementValid = isPlacementValid(hitId, this.dragStartPos.x, this.dragStartPos.y, this.getPlacementMetrics());
+        this.dragging = false;
+        return;
+      }
+      this.dragging = true;
+      this.dragStartX = pointer.x;
+      this.dragStartY = pointer.y;
+      this.panStartX = this.panX;
+      this.panStartY = this.panY;
+    });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.isDown) return;
+      if (this.dragDecoId) {
+        const next = this.screenToRoom(pointer.x - this.dragDecoOffsetX, pointer.y - this.dragDecoOffsetY);
+        this.st.decorationPositions = {
+          ...(this.st.decorationPositions ?? {}),
+          [this.dragDecoId]: next,
+        };
+        this.dragPlacementValid = isPlacementValid(
+          this.dragDecoId,
+          next.x,
+          next.y,
+          this.getPlacementMetrics()
+        );
+        return;
+      }
+      if (!this.dragging) return;
+      this.panX = this.panStartX + (pointer.x - this.dragStartX);
+      this.panY = this.panStartY + (pointer.y - this.dragStartY);
+      this.clampPan();
+      this.layoutBackgroundAndHero();
+    });
+    const stopDrag = () => {
+      if (this.dragDecoId) {
+        this.finishDecorationDrop(this.dragDecoId);
+        this.dragDecoId = null;
+        this.dragStartPos = null;
+      }
+      this.dragging = false;
+    };
+    this.input.on('pointerup', stopDrag);
+    this.input.on('pointerupoutside', stopDrag);
 
     this.ready = true;
     this.target = EXERCISES.find((e) => e.id === this.st.exercise)?.view ?? 'front';
@@ -186,32 +286,160 @@ export class KidsRoomScene extends Phaser.Scene {
    * Maps normalized (0..1, 0..1) room coordinates onto the edge-to-edge covered background
    * so decorations and floor positions stay locked to the room art at any screen size!
    */
-  private roomToScreen(nx: number, ny: number): { x: number; y: number; coverScale: number } {
+  private getCoverMetrics() {
     const coverScale = Math.max(this.vw / REF_W, this.vh / REF_H);
     const drawnW = REF_W * coverScale;
     const drawnH = REF_H * coverScale;
     return {
-      x: this.vw / 2 + (nx - 0.5) * drawnW,
-      y: this.vh / 2 + (ny - 0.5) * drawnH,
+      coverScale,
+      drawnW,
+      drawnH,
+      maxPanX: Math.max(0, (drawnW - this.vw) / 2),
+      maxPanY: Math.max(0, (drawnH - this.vh) / 2),
+    };
+  }
+
+  private clampPan() {
+    const { maxPanX, maxPanY } = this.getCoverMetrics();
+    this.panX = Phaser.Math.Clamp(this.panX, -maxPanX, maxPanX);
+    this.panY = Phaser.Math.Clamp(this.panY, -maxPanY, maxPanY);
+  }
+
+  private roomToScreen(nx: number, ny: number): { x: number; y: number; coverScale: number } {
+    const { coverScale, drawnW, drawnH } = this.getCoverMetrics();
+    return {
+      x: this.vw / 2 + (nx - 0.5) * drawnW + this.panX,
+      y: this.vh / 2 + (ny - 0.5) * drawnH + this.panY,
       coverScale,
     };
+  }
+
+  private screenToRoom(sx: number, sy: number): { x: number; y: number } {
+    const { drawnW, drawnH } = this.getCoverMetrics();
+    return {
+      x: Math.max(0.04, Math.min(0.96, 0.5 + (sx - this.vw / 2 - this.panX) / drawnW)),
+      y: Math.max(0.06, Math.min(0.94, 0.5 + (sy - this.vh / 2 - this.panY) / drawnH)),
+    };
+  }
+
+  setDecorationMoveHandler(handler: ((id: string, x: number, y: number) => void) | null) {
+    this.onDecorationMoved = handler;
+  }
+
+  private getPlacementMetrics(): PlacementMetrics {
+    const { coverScale, drawnW, drawnH } = this.getCoverMetrics();
+    return {
+      drawnW,
+      drawnH,
+      decoScale: Math.max(0.85, Math.min(1.55, coverScale)),
+    };
+  }
+
+  private finishPlaceAnim() {
+    if (!this.placeAnim) return;
+    const { id, to } = this.placeAnim;
+    this.st.decorationPositions = {
+      ...(this.st.decorationPositions ?? {}),
+      [id]: { ...to },
+    };
+    this.onDecorationMoved?.(id, to.x, to.y);
+    this.placeAnim = null;
+  }
+
+  private startPlaceAnim(id: string, from: { x: number; y: number }, to: { x: number; y: number }) {
+    this.placeAnim = { id, from: { ...from }, to: { ...to }, elapsed: 0, duration: 0.22 };
+    this.st.decorationPositions = {
+      ...(this.st.decorationPositions ?? {}),
+      [id]: { ...from },
+    };
+  }
+
+  private finishDecorationDrop(id: string) {
+    const current = this.st.decorationPositions?.[id] ?? this.getDecorationNormPos(id);
+    const metrics = this.getPlacementMetrics();
+    const resolved = resolveDropPlacement(id, current.x, current.y, metrics);
+    const fallback = this.dragStartPos ?? current;
+    const target = resolved ?? fallback;
+    const movedFar = Math.hypot(target.x - current.x, target.y - current.y) > 0.004;
+    if (movedFar) {
+      this.startPlaceAnim(id, current, target);
+      return;
+    }
+    this.st.decorationPositions = {
+      ...(this.st.decorationPositions ?? {}),
+      [id]: { ...target },
+    };
+    this.onDecorationMoved?.(id, target.x, target.y);
+  }
+
+  private getDecorationNormPos(id: string): { x: number; y: number } {
+    if (this.placeAnim?.id === id) {
+      const t = Math.min(1, this.placeAnim.elapsed / this.placeAnim.duration);
+      const eased = 1 - (1 - t) * (1 - t);
+      return {
+        x: this.placeAnim.from.x + (this.placeAnim.to.x - this.placeAnim.from.x) * eased,
+        y: this.placeAnim.from.y + (this.placeAnim.to.y - this.placeAnim.from.y) * eased,
+      };
+    }
+    const custom = this.st.decorationPositions?.[id];
+    if (custom) return custom;
+    if (id === 'rainbow-rug') {
+      const { drawnW, drawnH } = this.getCoverMetrics();
+      const { cx, gy } = this.getHeroAnchor();
+      return {
+        x: 0.5 + (cx - this.vw / 2 - this.panX) / drawnW,
+        y: 0.5 + (gy + 2 - this.vh / 2 - this.panY) / drawnH,
+      };
+    }
+    const item = ROOM_DECORATIONS.find((d) => d.id === id);
+    return item ? { x: item.roomPos.x, y: item.roomPos.y } : { x: 0.5, y: 0.5 };
+  }
+
+  private getDecorationScreenPos(id: string): { x: number; y: number; s: number; depth: number } {
+    const item = ROOM_DECORATIONS.find((d) => d.id === id);
+    const norm = this.getDecorationNormPos(id);
+    const mapped = this.roomToScreen(norm.x, norm.y);
+    const s = Math.max(0.85, Math.min(1.55, mapped.coverScale));
+    return { x: mapped.x, y: mapped.y, s, depth: item?.roomPos.depth ?? 3 };
+  }
+
+  private hitDecoration(px: number, py: number): string | null {
+    if (this.st.mode !== 'room') return null;
+    const placed = [...this.st.placedDecorations].sort((a, b) => {
+      const da = ROOM_DECORATIONS.find((d) => d.id === a)?.roomPos.depth ?? 0;
+      const db = ROOM_DECORATIONS.find((d) => d.id === b)?.roomPos.depth ?? 0;
+      return db - da;
+    });
+    for (const id of placed) {
+      const hit = DECO_HIT[id];
+      if (!hit) continue;
+      const pos = this.getDecorationScreenPos(id);
+      const cx = pos.x + (hit.ox ?? 0) * pos.s;
+      const cy = pos.y + (hit.oy ?? 0) * pos.s;
+      if (Math.abs(px - cx) <= hit.hw * pos.s && Math.abs(py - cy) <= hit.hh * pos.s) return id;
+    }
+    return null;
   }
 
   private getHeroAnchor(): { cx: number; gy: number; sc: number } {
     const isPortraitMobile = this.vw < 720 && this.vh > this.vw;
     // Keep hero comfortably above bottom HUD/narration bar on tall mobile screens and big on laptop full-screen
     const floorNormY = this.st.mode === 'studio' ? 0.85 : isPortraitMobile ? 0.76 : 0.825;
-    const pt = this.roomToScreen(0.5, floorNormY);
-    const gy = Math.min(this.vh - (isPortraitMobile ? 145 : 95), Math.max(this.vh * 0.62, pt.y));
-    const baseScale = Math.min(this.vw / 620, this.vh / 440);
-    const sc = Math.max(0.95, Math.min(1.85, baseScale * (this.st.mode === 'studio' ? 1.25 : 1.22)));
-    return { cx: this.vw / 2, gy, sc };
+    const { drawnH } = this.getCoverMetrics();
+    const floorY = this.vh / 2 + (floorNormY - 0.5) * drawnH;
+    const gy = Math.min(this.vh - 36, Math.max(this.vh * 0.62, floorY)) + this.panY;
+    const { coverScale } = this.getCoverMetrics();
+    // Keep the room hero locked to the background art so viewport resize does not change the proportion.
+    const sc = this.st.mode === 'studio'
+      ? Math.max(0.9, Math.min(1.85, Math.min(this.vw / 620, this.vh / 440) * 1.25))
+      : coverScale * 1.14;
+    return { cx: this.vw / 2 + this.panX, gy, sc };
   }
 
   private layoutBackgroundAndHero() {
     if (!this.ready) return;
-    const coverScale = Math.max(this.vw / REF_W, this.vh / REF_H);
-    this.bgImage.setPosition(this.vw / 2, this.vh / 2);
+    const { coverScale } = this.getCoverMetrics();
+    this.bgImage.setPosition(this.vw / 2 + this.panX, this.vh / 2 + this.panY);
     this.bgImage.setDisplaySize(REF_W * coverScale, REF_H * coverScale);
 
     const { cx, gy, sc } = this.getHeroAnchor();
@@ -228,6 +456,14 @@ export class KidsRoomScene extends Phaser.Scene {
       ...next,
       look: { ...next.look },
       placedDecorations: [...next.placedDecorations],
+      decorationPositions: this.dragDecoId || this.placeAnim
+        ? {
+            ...(next.decorationPositions ?? {}),
+            [(this.dragDecoId ?? this.placeAnim?.id)!]:
+              this.st.decorationPositions?.[this.dragDecoId ?? this.placeAnim?.id ?? ''] ??
+              next.decorationPositions?.[this.dragDecoId ?? this.placeAnim?.id ?? ''] ?? { x: 0.5, y: 0.5 },
+          }
+        : { ...(next.decorationPositions ?? {}) },
     };
     if (!this.ready) return;
     if (prevEx !== next.exercise) this.ph = 0;
@@ -254,25 +490,70 @@ export class KidsRoomScene extends Phaser.Scene {
       this.nameTag.setText(`⭐ ${trimmed || 'Hero'}${suffix}`);
       this.nameTag.setPosition(cx, Math.min(this.vh - 24, gy + 22 * sc));
     }
+    this.drawNameTagBorder();
+  }
+
+  private drawNameTagBorder() {
+    this.nameTagBorder.clear();
+    if (!this.nameTag.visible) return;
+    const bounds = this.nameTag.getBounds();
+    const x = bounds.x - 2;
+    const y = bounds.y - 2;
+    const w = bounds.width + 4;
+    const h = bounds.height + 4;
+    this.nameTagBorder.fillStyle(0xfffbeb, 0.96);
+    this.nameTagBorder.fillRoundedRect(x, y, w, h, 10);
+    this.nameTagBorder.lineStyle(3, 0xb45309, 1);
+    this.nameTagBorder.strokeRoundedRect(x, y, w, h, 10);
+  }
+
+  private drawPlacementGuide() {
+    this.placeGuide.clear();
+    if (this.st.mode !== 'room' || !this.dragDecoId) return;
+
+    const id = this.dragDecoId;
+    const pos = this.getDecorationScreenPos(id);
+    const box = getDecorationNormBox(id, this.getDecorationNormPos(id).x, this.getDecorationNormPos(id).y, this.getPlacementMetrics());
+    const topLeft = this.roomToScreen(box.left, box.top);
+    const bottomRight = this.roomToScreen(box.right, box.bottom);
+    const x = topLeft.x;
+    const y = topLeft.y;
+    const w = Math.max(18, bottomRight.x - topLeft.x);
+    const h = Math.max(18, bottomRight.y - topLeft.y);
+    const valid = this.dragPlacementValid;
+    const color = valid ? 0x22c55e : 0xfb7185;
+
+    this.placeGuide.fillStyle(color, valid ? 0.1 : 0.16);
+    this.placeGuide.fillRoundedRect(x - 4, y - 4, w + 8, h + 8, 12);
+    this.placeGuide.lineStyle(4, color, 0.95);
+    this.placeGuide.strokeRoundedRect(x - 4, y - 4, w + 8, h + 8, 12);
+
+    if (!valid) {
+      this.placeGuide.fillStyle(0xffffff, 0.92);
+      this.placeGuide.fillCircle(pos.x, y - 16, 11);
+      this.placeGuide.lineStyle(3, 0xfb7185, 1);
+      this.placeGuide.strokeCircle(pos.x, y - 16, 11);
+      this.placeGuide.lineStyle(3, 0xfb7185, 1);
+      this.placeGuide.beginPath();
+      this.placeGuide.moveTo(pos.x - 5, y - 16);
+      this.placeGuide.lineTo(pos.x + 5, y - 16);
+      this.placeGuide.strokePath();
+    }
   }
 
   private drawRoomDecorations(time: number) {
     this.decoBack.clear();
     this.decoFront.clear();
+    this.drawPlacementGuide();
     if (this.st.mode !== 'room' || this.st.placedDecorations.length === 0) return;
 
     const placed = new Set(this.st.placedDecorations);
-    const { cx, gy } = this.getHeroAnchor();
 
     for (const item of ROOM_DECORATIONS) {
       if (!placed.has(item.id)) continue;
-      const mapped = this.roomToScreen(item.roomPos.x, item.roomPos.y);
-      const s = Math.max(0.85, Math.min(1.55, mapped.coverScale));
-      // Rainbow rug sits centered right beneath the character's feet!
-      const x = item.id === 'rainbow-rug' ? cx : mapped.x;
-      const y = item.id === 'rainbow-rug' ? gy + 2 : mapped.y;
+      const pos = this.getDecorationScreenPos(item.id);
       const g = item.roomPos.depth >= 7 ? this.decoFront : this.decoBack;
-      this.drawSingleDecoration(g, item.id, x, y, s, time);
+      this.drawSingleDecoration(g, item.id, pos.x, pos.y, pos.s, time);
     }
   }
 
@@ -525,6 +806,11 @@ export class KidsRoomScene extends Phaser.Scene {
 
     this.ph = (this.ph + dt / gi.period) % 1;
     const moving = this.shown === 'side' && this.turn >= 1 ? gi.speed : 0;
+
+    if (this.placeAnim) {
+      this.placeAnim.elapsed += dt;
+      if (this.placeAnim.elapsed >= this.placeAnim.duration) this.finishPlaceAnim();
+    }
 
     const { cx, gy, sc } = this.getHeroAnchor();
     this.fig.setPosition(cx, gy);

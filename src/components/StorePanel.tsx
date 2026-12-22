@@ -48,10 +48,9 @@ export function StorePanel({
         <div className="page-header-right">
           <div className="store-wallet-badge">
             <span>🪙 {safeCoins}</span>
-            <small>My Coins</small>
           </div>
           <button type="button" className="candy-btn back-room-btn" onClick={onGoHome}>
-            🏠 View My Room
+            🏠 Back to My Room
           </button>
         </div>
       </div>

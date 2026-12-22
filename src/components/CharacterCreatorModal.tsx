@@ -175,7 +175,8 @@ export function CharacterCreatorModal({
   return (
     <div className="creator-backdrop" role="dialog" aria-modal="true" aria-label="Character Creator">
       <form className="creator-shell" onSubmit={handleSubmit}>
-        <div className="creator-top-banner">
+        <div className="creator-shell-body">
+          <div className="creator-top-banner">
           <div className="creator-brand">
             <img src={assetUrl('/game-assets/icons/badge-logo.png')} alt="" />
             <div>
@@ -339,6 +340,7 @@ export function CharacterCreatorModal({
               </button>
             </div>
           </div>
+        </div>
         </div>
       </form>
     </div>
