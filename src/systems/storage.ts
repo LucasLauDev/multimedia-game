@@ -10,7 +10,9 @@ function bodyFromWeightScoreFallback(score: number): BodyStateId {
 export interface AudioPrefs {
   narration: boolean;
   sfx: boolean;
-  volume: number; // 0..1
+  volume: number; // 0..1 narration / voice volume
+  music: boolean;
+  musicVolume: number; // 0..1 background music volume
 }
 
 export interface CharacterProfile {
@@ -89,6 +91,8 @@ export function createInitialGameState(): SavedGameState {
       narration: true,
       sfx: true,
       volume: 0.85,
+      music: true,
+      musicVolume: 0.2,
     },
     activeExercise: 'standing',
     updatedAt: Date.now(),
@@ -167,6 +171,10 @@ export function sanitizeGameState(raw: unknown): SavedGameState {
       narration: typeof obj.audio?.narration === 'boolean' ? obj.audio.narration : true,
       sfx: typeof obj.audio?.sfx === 'boolean' ? obj.audio.sfx : true,
       volume: Number.isFinite(obj.audio?.volume) ? Math.max(0, Math.min(1, Number(obj.audio?.volume))) : 0.85,
+      music: typeof obj.audio?.music === 'boolean' ? obj.audio.music : true,
+      musicVolume: Number.isFinite(obj.audio?.musicVolume)
+        ? Math.max(0, Math.min(1, Number(obj.audio?.musicVolume)))
+        : 0.2,
     },
     activeExercise: 'standing',
     updatedAt: Date.now(),

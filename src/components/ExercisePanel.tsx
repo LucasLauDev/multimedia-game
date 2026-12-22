@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { assetUrl } from '../utils/assetUrl';
 import { EXERCISES, type ExerciseId } from '../game/rig';
 import { getFullnessZone } from '../data/gameWorld';
@@ -31,6 +32,15 @@ export function ExercisePanel({
   const lowFullnessRisk = stats.fullness <= 25;
   const lowStaminaRisk = stats.stamina <= 20;
   const { gender, body } = sceneProps.look;
+  const workoutSceneProps = useMemo(
+    () => ({
+      ...sceneProps,
+      mode: 'exercise' as const,
+      placedDecorations: [],
+      decorationPositions: {},
+    }),
+    [sceneProps]
+  );
 
   return (
     <section className="feature-page exercise-page">
@@ -52,7 +62,7 @@ export function ExercisePanel({
         <div className="exercise-stage-col">
           <div className="kids-card live-workout-card">
             <div className="workout-stage-box">
-              <KidsRoomStage sceneProps={sceneProps} fullScreen={false} noticeEvent={noticeEvent} />
+              <KidsRoomStage sceneProps={workoutSceneProps} fullScreen={false} noticeEvent={noticeEvent} />
             </div>
 
             {lowFullnessRisk && (

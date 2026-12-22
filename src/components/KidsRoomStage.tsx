@@ -44,6 +44,11 @@ export function KidsRoomStage({
       height: fullScreen ? hostRef.current.clientHeight || window.innerHeight : 460,
       backgroundColor: '#fef3c7',
       antialias: true,
+      input: {
+        mouse: true,
+        touch: true,
+        activePointers: 2,
+      },
       scale: fullScreen
         ? {
             mode: Phaser.Scale.RESIZE,
@@ -118,7 +123,13 @@ export function KidsRoomStage({
     <div
       ref={hostRef}
       className={fullScreen ? 'kids-phaser-fullscreen' : 'kids-phaser-host'}
-      aria-label={sceneProps.mode === 'studio' ? 'Character Creator Preview Stage' : 'Kids Room Stage'}
+      aria-label={
+        sceneProps.mode === 'studio'
+          ? 'Character Creator Preview Stage'
+          : sceneProps.mode === 'exercise'
+            ? 'Exercise Workout Stage'
+            : 'Kids Room Stage'
+      }
     />
   );
 }

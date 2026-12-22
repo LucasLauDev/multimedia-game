@@ -25,8 +25,10 @@ import {
   playSfx,
   speakNarration,
   stopSpeaking,
+  subscribeNarration,
   type NarrationLineId,
 } from '../systems/narration';
+import { pauseBgm, setBgmDucked, setBgmVideoPlaying, startBgm, syncBgm } from '../systems/bgm';
 import { StatusHud } from '../components/StatusHud';
 import { KidsRoomStage } from '../components/KidsRoomStage';
 import { NarratorBar } from '../components/NarratorBar';
@@ -77,6 +79,22 @@ export function KidsObesityGame() {
     if (!loaded) return;
     void saveEncryptedState(state);
   }, [state, loaded]);
+
+  // Background music stays alive across pages and only pauses for videos / mute.
+  useEffect(() => {
+    if (!loaded) return;
+    startBgm(stateRef.current.audio);
+    const unsub = subscribeNarration((status) => setBgmDucked(status.speaking));
+    return () => {
+      unsub();
+      pauseBgm();
+    };
+  }, [loaded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    syncBgm(state.audio);
+  }, [loaded, state.audio]);
 
   const triggerNotice = useCallback((lines: { text: string; color: string }[]) => {
     setNoticeEvent((prev) => ({ seq: (prev?.seq ?? 0) + 1, lines }));
@@ -466,6 +484,10 @@ export function KidsObesityGame() {
     }));
   };
 
+  const handleVideoPlaybackChange = useCallback((playing: boolean) => {
+    setBgmVideoPlaying(playing);
+  }, []);
+
   const handleResetGame = () => {
     stopSpeaking();
     clearEncryptedState();
@@ -646,6 +668,7 @@ export function KidsObesityGame() {
                 rewardedVideos={state.rewardedVideos}
                 onClaimVideoCoins={handleClaimVideoCoins}
                 onGoHome={() => handleSelectPage('room')}
+                onVideoPlaybackChange={handleVideoPlaybackChange}
               />
             )}
 

@@ -20,7 +20,7 @@ import {
 } from './rig';
 
 export interface KidsRoomSceneProps {
-  mode: 'room' | 'studio';
+  mode: 'room' | 'studio' | 'exercise';
   characterName: string;
   look: Look;
   exercise: ExerciseId;
@@ -143,7 +143,8 @@ export class KidsRoomScene extends Phaser.Scene {
   private turn = 1;
   private ph = 0;
   private elapsed = 0;
-  private matScroll = 0;
+  private heroTravelX = 0;
+  private heroFacing: 1 | -1 = 1;
   private ready = false;
 
   private vw = REF_W;
@@ -155,10 +156,11 @@ export class KidsRoomScene extends Phaser.Scene {
   private dragStartY = 0;
   private panStartX = 0;
   private panStartY = 0;
+  private dragCanvas: HTMLCanvasElement | null = null;
+  private activeDragPointerId: number | null = null;
 
   private bgImage!: Phaser.GameObjects.Image;
   private decoBack!: Phaser.GameObjects.Graphics;
-  private matGraphics!: Phaser.GameObjects.Graphics;
   private shadow!: Phaser.GameObjects.Ellipse;
   private fig!: Phaser.GameObjects.Graphics;
   private decoFront!: Phaser.GameObjects.Graphics;
@@ -176,6 +178,7 @@ export class KidsRoomScene extends Phaser.Scene {
   preload() {
     this.load.image('bg-kids-room', assetUrl('/game-assets/backgrounds/kids-room.jpg'));
     this.load.image('bg-creator-studio', assetUrl('/game-assets/backgrounds/creator-studio.jpg'));
+    this.load.image('bg-exercise-yard', assetUrl('/game-assets/backgrounds/exercise-yard.jpg'));
     for (const f of FOODS) {
       this.load.image(`food-${f.id}`, assetUrl(f.image));
     }
@@ -185,11 +188,10 @@ export class KidsRoomScene extends Phaser.Scene {
     this.vw = this.scale.width || REF_W;
     this.vh = this.scale.height || REF_H;
 
-    const texKey = this.st.mode === 'studio' ? 'bg-creator-studio' : 'bg-kids-room';
+    const texKey = this.backgroundTextureKey(this.st.mode);
     this.bgImage = this.add.image(this.vw / 2, this.vh / 2, texKey).setDepth(0);
 
     this.decoBack = this.add.graphics().setDepth(3);
-    this.matGraphics = this.add.graphics().setDepth(4);
     this.shadow = this.add.ellipse(this.vw / 2, this.vh * 0.84, 130, 22, 0x1e293b, 0.24).setDepth(5);
     this.fig = this.add.graphics().setDepth(10);
     this.decoFront = this.add.graphics().setDepth(12);
@@ -211,60 +213,13 @@ export class KidsRoomScene extends Phaser.Scene {
       this.vw = Math.max(300, gameSize.width);
       this.vh = Math.max(260, gameSize.height);
       this.clampPan();
+      this.clampHeroTravel();
       this.layoutBackgroundAndHero();
     });
 
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (this.placeAnim) this.finishPlaceAnim();
-      const hitId = this.hitDecoration(pointer.x, pointer.y);
-      if (hitId) {
-        const pos = this.getDecorationScreenPos(hitId);
-        this.dragDecoId = hitId;
-        this.dragDecoOffsetX = pointer.x - pos.x;
-        this.dragDecoOffsetY = pointer.y - pos.y;
-        this.dragStartPos = { ...this.getDecorationNormPos(hitId) };
-        this.dragPlacementValid = isPlacementValid(hitId, this.dragStartPos.x, this.dragStartPos.y, this.getPlacementMetrics());
-        this.dragging = false;
-        return;
-      }
-      this.dragging = true;
-      this.dragStartX = pointer.x;
-      this.dragStartY = pointer.y;
-      this.panStartX = this.panX;
-      this.panStartY = this.panY;
-    });
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.isDown) return;
-      if (this.dragDecoId) {
-        const next = this.screenToRoom(pointer.x - this.dragDecoOffsetX, pointer.y - this.dragDecoOffsetY);
-        this.st.decorationPositions = {
-          ...(this.st.decorationPositions ?? {}),
-          [this.dragDecoId]: next,
-        };
-        this.dragPlacementValid = isPlacementValid(
-          this.dragDecoId,
-          next.x,
-          next.y,
-          this.getPlacementMetrics()
-        );
-        return;
-      }
-      if (!this.dragging) return;
-      this.panX = this.panStartX + (pointer.x - this.dragStartX);
-      this.panY = this.panStartY + (pointer.y - this.dragStartY);
-      this.clampPan();
-      this.layoutBackgroundAndHero();
-    });
-    const stopDrag = () => {
-      if (this.dragDecoId) {
-        this.finishDecorationDrop(this.dragDecoId);
-        this.dragDecoId = null;
-        this.dragStartPos = null;
-      }
-      this.dragging = false;
-    };
-    this.input.on('pointerup', stopDrag);
-    this.input.on('pointerupoutside', stopDrag);
+    this.bindCanvasDrag();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.unbindCanvasDrag, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, this.unbindCanvasDrag, this);
 
     this.ready = true;
     this.target = EXERCISES.find((e) => e.id === this.st.exercise)?.view ?? 'front';
@@ -280,6 +235,131 @@ export class KidsRoomScene extends Phaser.Scene {
       const n = this.pendingNotices.shift();
       if (n) this.runNoticeAnim(n);
     }
+  }
+
+  private canvasToGame(ev: PointerEvent): { x: number; y: number } {
+    const canvas = this.dragCanvas ?? this.game.canvas;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? this.scale.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? this.scale.height / rect.height : 1;
+    return {
+      x: (ev.clientX - rect.left) * scaleX,
+      y: (ev.clientY - rect.top) * scaleY,
+    };
+  }
+
+  private beginCanvasDrag(x: number, y: number) {
+    if (this.placeAnim) this.finishPlaceAnim();
+    const hitId = this.hitDecoration(x, y);
+    if (hitId) {
+      const pos = this.getDecorationScreenPos(hitId);
+      this.dragDecoId = hitId;
+      this.dragDecoOffsetX = x - pos.x;
+      this.dragDecoOffsetY = y - pos.y;
+      this.dragStartPos = { ...this.getDecorationNormPos(hitId) };
+      this.dragPlacementValid = isPlacementValid(hitId, this.dragStartPos.x, this.dragStartPos.y, this.getPlacementMetrics());
+      this.dragging = false;
+      return;
+    }
+    this.dragging = true;
+    this.dragStartX = x;
+    this.dragStartY = y;
+    this.panStartX = this.panX;
+    this.panStartY = this.panY;
+  }
+
+  private moveCanvasDrag(x: number, y: number) {
+    if (this.dragDecoId) {
+      const next = this.screenToRoom(x - this.dragDecoOffsetX, y - this.dragDecoOffsetY);
+      this.st.decorationPositions = {
+        ...(this.st.decorationPositions ?? {}),
+        [this.dragDecoId]: next,
+      };
+      this.dragPlacementValid = isPlacementValid(
+        this.dragDecoId,
+        next.x,
+        next.y,
+        this.getPlacementMetrics()
+      );
+      return;
+    }
+    if (!this.dragging) return;
+    this.panX = this.panStartX + (x - this.dragStartX);
+    this.panY = this.panStartY + (y - this.dragStartY);
+    this.clampPan();
+    this.layoutBackgroundAndHero();
+  }
+
+  private endCanvasDrag() {
+    if (this.dragDecoId) {
+      this.finishDecorationDrop(this.dragDecoId);
+      this.dragDecoId = null;
+      this.dragStartPos = null;
+    }
+    this.dragging = false;
+    this.activeDragPointerId = null;
+  }
+
+  private readonly handleCanvasPointerDown = (ev: PointerEvent) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    if (this.activeDragPointerId !== null) return;
+    const canvas = this.dragCanvas;
+    if (!canvas) return;
+    ev.preventDefault();
+    this.activeDragPointerId = ev.pointerId;
+    try {
+      canvas.setPointerCapture(ev.pointerId);
+    } catch {
+      // Some browsers reject capture if the pointer is already gone.
+    }
+    const point = this.canvasToGame(ev);
+    this.beginCanvasDrag(point.x, point.y);
+  };
+
+  private readonly handleCanvasPointerMove = (ev: PointerEvent) => {
+    if (this.activeDragPointerId !== ev.pointerId) return;
+    ev.preventDefault();
+    const point = this.canvasToGame(ev);
+    this.moveCanvasDrag(point.x, point.y);
+  };
+
+  private readonly handleCanvasPointerUp = (ev: PointerEvent) => {
+    if (this.activeDragPointerId !== ev.pointerId) return;
+    ev.preventDefault();
+    const canvas = this.dragCanvas;
+    if (canvas?.hasPointerCapture(ev.pointerId)) {
+      canvas.releasePointerCapture(ev.pointerId);
+    }
+    this.endCanvasDrag();
+  };
+
+  private bindCanvasDrag() {
+    const canvas = this.game.canvas;
+    this.dragCanvas = canvas;
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', this.handleCanvasPointerDown, { passive: false });
+    canvas.addEventListener('pointermove', this.handleCanvasPointerMove, { passive: false });
+    canvas.addEventListener('pointerup', this.handleCanvasPointerUp, { passive: false });
+    canvas.addEventListener('pointercancel', this.handleCanvasPointerUp, { passive: false });
+    canvas.addEventListener('lostpointercapture', this.handleCanvasPointerUp, { passive: false });
+  }
+
+  private unbindCanvasDrag() {
+    const canvas = this.dragCanvas;
+    if (!canvas) return;
+    canvas.removeEventListener('pointerdown', this.handleCanvasPointerDown);
+    canvas.removeEventListener('pointermove', this.handleCanvasPointerMove);
+    canvas.removeEventListener('pointerup', this.handleCanvasPointerUp);
+    canvas.removeEventListener('pointercancel', this.handleCanvasPointerUp);
+    canvas.removeEventListener('lostpointercapture', this.handleCanvasPointerUp);
+    this.dragCanvas = null;
+    this.endCanvasDrag();
+  }
+
+  private backgroundTextureKey(mode: KidsRoomSceneProps['mode']) {
+    if (mode === 'studio') return 'bg-creator-studio';
+    if (mode === 'exercise') return 'bg-exercise-yard';
+    return 'bg-kids-room';
   }
 
   /**
@@ -436,15 +516,51 @@ export class KidsRoomScene extends Phaser.Scene {
     return { cx: this.vw / 2 + this.panX, gy, sc };
   }
 
+  private canHeroTravel() {
+    return this.st.mode === 'exercise';
+  }
+
+  private isPatrolExercise(ex: ExerciseId = this.st.exercise) {
+    return this.canHeroTravel() && (ex === 'walking' || ex === 'running');
+  }
+
+  private getHeroTravelBounds() {
+    const { sc } = this.getHeroAnchor();
+    const halfW = 54 * sc;
+    const margin = 10;
+    return {
+      minX: halfW + margin,
+      maxX: this.vw - halfW - margin,
+    };
+  }
+
+  private clampHeroTravel() {
+    if (!this.canHeroTravel()) {
+      this.heroTravelX = 0;
+      this.heroFacing = 1;
+      return;
+    }
+    const { cx } = this.getHeroAnchor();
+    const { minX, maxX } = this.getHeroTravelBounds();
+    const heroX = Phaser.Math.Clamp(cx + this.heroTravelX, minX, maxX);
+    this.heroTravelX = heroX - cx;
+  }
+
+  private getHeroWorldPos(): { x: number; y: number; sc: number; homeX: number } {
+    const { cx, gy, sc } = this.getHeroAnchor();
+    return { x: cx + this.heroTravelX, y: gy, sc, homeX: cx };
+  }
+
   private layoutBackgroundAndHero() {
     if (!this.ready) return;
     const { coverScale } = this.getCoverMetrics();
     this.bgImage.setPosition(this.vw / 2 + this.panX, this.vh / 2 + this.panY);
     this.bgImage.setDisplaySize(REF_W * coverScale, REF_H * coverScale);
+    this.clampHeroTravel();
 
-    const { cx, gy, sc } = this.getHeroAnchor();
-    this.fig.setPosition(cx, gy);
-    this.shadow.setPosition(cx, gy + 4);
+    const { x, y, sc } = this.getHeroWorldPos();
+    this.fig.setPosition(x, y);
+    this.shadow.setPosition(x, y + 4);
     this.shadow.setSize(112 * sc, 18 * sc);
     this.syncNameBadge();
   }
@@ -467,9 +583,14 @@ export class KidsRoomScene extends Phaser.Scene {
     };
     if (!this.ready) return;
     if (prevEx !== next.exercise) this.ph = 0;
-    this.target = EXERCISES.find((e) => e.id === next.exercise)?.view ?? 'front';
+    const keepSide =
+      this.isPatrolExercise(next.exercise) ||
+      (next.mode === 'exercise' && Math.abs(this.heroTravelX) > 1.5);
+    this.target = keepSide ? 'side' : (EXERCISES.find((e) => e.id === next.exercise)?.view ?? 'front');
     if (prevMode !== next.mode) {
-      this.bgImage.setTexture(next.mode === 'studio' ? 'bg-creator-studio' : 'bg-kids-room');
+      this.bgImage.setTexture(this.backgroundTextureKey(next.mode));
+      this.heroTravelX = 0;
+      this.heroFacing = 1;
     }
     this.layoutBackgroundAndHero();
   }
@@ -477,18 +598,22 @@ export class KidsRoomScene extends Phaser.Scene {
   private syncNameBadge() {
     if (!this.ready) return;
     const trimmed = this.st.characterName.trim();
-    const { cx, gy, sc } = this.getHeroAnchor();
+    const { x, y, sc } = this.getHeroWorldPos();
     if (this.st.mode === 'studio') {
       this.nameTag.setVisible(true);
       this.nameTag.setText(trimmed ? `✨ ${trimmed} ✨` : '✨ Design Your Hero! ✨');
-      this.nameTag.setPosition(cx, 38);
+      this.nameTag.setPosition(x, 38);
     } else {
       // Position a cute floating nameplate right under the hero's feet in the full-screen room
-      const exObj = EXERCISES.find((e) => e.id === this.st.exercise);
-      const suffix = this.st.exercise !== 'standing' && exObj ? ` • ${exObj.icon} ${exObj.label}` : '';
+      const returningHome =
+        this.canHeroTravel() && !this.isPatrolExercise() && Math.abs(this.heroTravelX) > 1.5;
+      const badgeExercise = returningHome ? 'walking' : this.st.exercise;
+      const exObj = EXERCISES.find((e) => e.id === badgeExercise);
+      const suffix = badgeExercise !== 'standing' && exObj ? ` • ${exObj.icon} ${exObj.label}` : '';
       this.nameTag.setVisible(true);
       this.nameTag.setText(`⭐ ${trimmed || 'Hero'}${suffix}`);
-      this.nameTag.setPosition(cx, Math.min(this.vh - 24, gy + 22 * sc));
+      const tagX = Phaser.Math.Clamp(x, 78, this.vw - 78);
+      this.nameTag.setPosition(tagX, Math.min(this.vh - 24, y + 22 * sc));
     }
     this.drawNameTagBorder();
   }
@@ -761,28 +886,48 @@ export class KidsRoomScene extends Phaser.Scene {
     }
   }
 
-  private drawExerciseMat(dt: number, speed: number) {
-    const g = this.matGraphics;
-    g.clear();
-    if (this.st.mode !== 'room' || this.st.exercise === 'standing') return;
+  private updateHeroLocomotion(dt: number) {
+    if (!this.canHeroTravel()) {
+      this.heroTravelX = 0;
+      this.heroFacing = 1;
+      return;
+    }
 
-    const { cx, gy, sc } = this.getHeroAnchor();
-    const step = 44 * (sc / 1.25);
-    this.matScroll = (this.matScroll + speed * dt * sc) % step;
+    const patrol = this.isPatrolExercise();
+    const awayFromHome = Math.abs(this.heroTravelX) > 1.5;
+    this.target = patrol || awayFromHome ? 'side' : (EXERCISES.find((e) => e.id === this.st.exercise)?.view ?? 'front');
 
-    const hw = 140 * (sc / 1.22);
-    g.fillStyle(0x0ea5e9, 0.9);
-    g.fillRoundedRect(cx - hw, gy - 12 * (sc / 1.22), hw * 2, 28 * (sc / 1.22), 14);
-    g.lineStyle(3, 0xe0f2fe, 0.95);
-    g.strokeRoundedRect(cx - hw + 4, gy - 9 * (sc / 1.22), hw * 2 - 8, 22 * (sc / 1.22), 11);
+    if (this.shown !== 'side' || this.turn < 1) return;
 
-    if (speed > 0) {
-      g.fillStyle(0xbae6fd, 0.7);
-      for (let x = cx - hw + 14 - this.matScroll; x < cx + hw - 26; x += step) {
-        if (x > cx - hw + 8 && x < cx + hw - 28) {
-          g.fillRoundedRect(x, gy - 2, 20 * (sc / 1.22), 5, 2);
-        }
+    const { cx, sc } = this.getHeroAnchor();
+    const { minX, maxX } = this.getHeroTravelBounds();
+    let heroX = cx + this.heroTravelX;
+
+    if (patrol) {
+      const speed = gaitInfo(this.st.look.body, this.st.exercise).speed * sc;
+      heroX += this.heroFacing * speed * dt;
+      if (heroX >= maxX) {
+        heroX = maxX;
+        this.heroFacing = -1;
+      } else if (heroX <= minX) {
+        heroX = minX;
+        this.heroFacing = 1;
       }
+    } else if (awayFromHome) {
+      const homeSpeed = gaitInfo(this.st.look.body, 'walking').speed * sc * 0.82;
+      const dir: 1 | -1 = cx >= heroX ? 1 : -1;
+      this.heroFacing = dir;
+      heroX += dir * homeSpeed * dt;
+      if ((dir === 1 && heroX >= cx) || (dir === -1 && heroX <= cx)) {
+        heroX = cx;
+      }
+    }
+
+    heroX = Phaser.Math.Clamp(heroX, minX, maxX);
+    this.heroTravelX = heroX - cx;
+    if (!patrol && Math.abs(this.heroTravelX) <= 1.5) {
+      this.heroTravelX = 0;
+      this.heroFacing = 1;
     }
   }
 
@@ -792,7 +937,12 @@ export class KidsRoomScene extends Phaser.Scene {
     this.elapsed += dt;
     const look = this.st.look;
     const ex = this.st.exercise;
-    const gi = gaitInfo(look.body, ex);
+    const returningHome =
+      this.canHeroTravel() && !this.isPatrolExercise() && Math.abs(this.heroTravelX) > 1.5;
+    const gaitEx: ExerciseId = returningHome ? 'walking' : ex;
+    const gi = gaitInfo(look.body, gaitEx);
+
+    this.updateHeroLocomotion(dt);
 
     if (this.shown !== this.target) {
       this.turn -= dt * 7;
@@ -805,24 +955,25 @@ export class KidsRoomScene extends Phaser.Scene {
     }
 
     this.ph = (this.ph + dt / gi.period) % 1;
-    const moving = this.shown === 'side' && this.turn >= 1 ? gi.speed : 0;
 
     if (this.placeAnim) {
       this.placeAnim.elapsed += dt;
       if (this.placeAnim.elapsed >= this.placeAnim.duration) this.finishPlaceAnim();
     }
 
-    const { cx, gy, sc } = this.getHeroAnchor();
-    this.fig.setPosition(cx, gy);
-    this.shadow.setPosition(cx, gy + 4);
+    const { x, y, sc } = this.getHeroWorldPos();
+    this.fig.setPosition(x, y);
+    this.shadow.setPosition(x, y + 4);
+    this.syncNameBadge();
 
     this.drawRoomDecorations(this.elapsed);
-    this.drawExerciseMat(dt, moving);
 
-    const showEx: ExerciseId = this.shown === 'front' ? 'standing' : ex === 'standing' ? 'walking' : ex;
+    const showEx: ExerciseId =
+      this.shown === 'front' ? 'standing' : returningHome || ex === 'standing' ? 'walking' : ex;
     const prims = buildFigure(look, showEx, this.ph);
     this.fig.clear();
-    this.fig.setScale(sc * Math.max(0.02, this.turn), sc);
+    const face = this.shown === 'side' ? this.heroFacing : 1;
+    this.fig.setScale(sc * Math.max(0.02, this.turn) * face, sc);
     drawPrims(this.fig, prims);
     this.shadow.setScale(Math.max(0.2, this.turn), 1);
   }
@@ -844,7 +995,7 @@ export class KidsRoomScene extends Phaser.Scene {
   }
 
   private runMealAnim(batch: MealBatchAnim) {
-    const { cx, gy, sc } = this.getHeroAnchor();
+    const { x: cx, y: gy, sc } = this.getHeroWorldPos();
     const tx = cx;
     const ty = gy - 120 * sc;
     const startX = Math.min(this.vw - 90, cx + 210);
@@ -904,7 +1055,7 @@ export class KidsRoomScene extends Phaser.Scene {
   }
 
   private spawnFloatingLines(lines: { text: string; color: string }[]) {
-    const { cx, gy, sc } = this.getHeroAnchor();
+    const { x: cx, y: gy, sc } = this.getHeroWorldPos();
     const tx = cx;
     const ty = Math.max(90, gy - 165 * sc);
     lines.forEach((l, i) => {

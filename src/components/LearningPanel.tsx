@@ -6,6 +6,7 @@ interface LearningPanelProps {
   rewardedVideos: string[];
   onClaimVideoCoins: (video: LearningVideo, isFirstTime: boolean) => void;
   onGoHome: () => void;
+  onVideoPlaybackChange?: (playing: boolean) => void;
 }
 
 declare global {
@@ -32,7 +33,12 @@ declare global {
   }
 }
 
-export function LearningPanel({ rewardedVideos, onClaimVideoCoins, onGoHome }: LearningPanelProps) {
+export function LearningPanel({
+  rewardedVideos,
+  onClaimVideoCoins,
+  onGoHome,
+  onVideoPlaybackChange,
+}: LearningPanelProps) {
   const [selected, setSelected] = useState<LearningVideo>(LEARNING_VIDEOS[0]);
   const [watchedSec, setWatchedSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -50,6 +56,7 @@ export function LearningPanel({ rewardedVideos, onClaimVideoCoins, onGoHome }: L
     setManualTimerActive(false);
     setQuizChoice(null);
     setJustClaimedMsg('');
+    onVideoPlaybackChange?.(false);
   };
 
   useEffect(() => {
@@ -76,7 +83,10 @@ export function LearningPanel({ rewardedVideos, onClaimVideoCoins, onGoHome }: L
         events: {
           onStateChange: (ev) => {
             if (!cancelled) {
-              setIsPlaying(ev.data === 1);
+              const playing = ev.data === 1;
+              setIsPlaying(playing);
+              // Keep BGM paused while the video is playing or buffering.
+              onVideoPlaybackChange?.(playing || ev.data === 3);
             }
           },
         },
@@ -101,6 +111,7 @@ export function LearningPanel({ rewardedVideos, onClaimVideoCoins, onGoHome }: L
 
     return () => {
       cancelled = true;
+      onVideoPlaybackChange?.(false);
       try {
         ytInstanceRef.current?.destroy();
         ytInstanceRef.current = null;
@@ -108,7 +119,7 @@ export function LearningPanel({ rewardedVideos, onClaimVideoCoins, onGoHome }: L
         // ignore
       }
     };
-  }, [selected.youtubeId]);
+  }, [selected.youtubeId, onVideoPlaybackChange]);
 
   useEffect(() => {
     if (!isPlaying && !manualTimerActive) return;

@@ -102,9 +102,23 @@ export function SettingsPanel({
               </button>
             </div>
 
+            <div className="setting-toggle-row">
+              <div>
+                <strong>🎶 Background Music</strong>
+                <small>Soft backyard tune that keeps playing as you explore!</small>
+              </div>
+              <button
+                type="button"
+                className={`pill-switch ${audioPrefs.music ? 'on' : 'off'}`}
+                onClick={() => onUpdateAudio({ music: !audioPrefs.music })}
+              >
+                {audioPrefs.music ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
             <div className="setting-slider-row">
               <label htmlFor="vol-range">
-                🔉 Volume: <strong>{Math.round(audioPrefs.volume * 100)}%</strong>
+                🔉 Voice Volume: <strong>{Math.round(audioPrefs.volume * 100)}%</strong>
               </label>
               <input
                 id="vol-range"
@@ -113,6 +127,20 @@ export function SettingsPanel({
                 max={100}
                 value={Math.round(audioPrefs.volume * 100)}
                 onChange={(e) => onUpdateAudio({ volume: Number(e.target.value) / 100 })}
+              />
+            </div>
+
+            <div className="setting-slider-row">
+              <label htmlFor="music-vol-range">
+                🎵 Music Volume: <strong>{Math.round(audioPrefs.musicVolume * 100)}%</strong>
+              </label>
+              <input
+                id="music-vol-range"
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(audioPrefs.musicVolume * 100)}
+                onChange={(e) => onUpdateAudio({ musicVolume: Number(e.target.value) / 100 })}
               />
             </div>
 
