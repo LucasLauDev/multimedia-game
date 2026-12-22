@@ -1,0 +1,162 @@
+{
+ "male/outfit-adventure": {
+  "w": 85,
+  "h": 156,
+  "neckY": 50,
+  "headCx": 40,
+  "headCy": 28,
+  "headW": 63
+ },
+ "male/outfit-casual": {
+  "w": 87,
+  "h": 161,
+  "neckY": 61,
+  "headCx": 41,
+  "headCy": 34,
+  "headW": 67
+ },
+ "male/outfit-hoodie": {
+  "w": 86,
+  "h": 165,
+  "neckY": 55,
+  "headCx": 41,
+  "headCy": 30,
+  "headW": 68
+ },
+ "male/outfit-school": {
+  "w": 84,
+  "h": 165,
+  "neckY": 61,
+  "headCx": 40,
+  "headCy": 34,
+  "headW": 67
+ },
+ "male/outfit-sports": {
+  "w": 128,
+  "h": 172,
+  "neckY": 64,
+  "headCx": 62,
+  "headCy": 35,
+  "headW": 66
+ },
+ "male/outfit-winter": {
+  "w": 94,
+  "h": 153,
+  "neckY": 65,
+  "headCx": 46,
+  "headCy": 36,
+  "headW": 66
+ },
+ "male/pose-jumping": {
+  "w": 141,
+  "h": 200,
+  "neckY": 98,
+  "headCx": 85,
+  "headCy": 54,
+  "headW": 109
+ },
+ "male/pose-running": {
+  "w": 170,
+  "h": 189,
+  "neckY": 98,
+  "headCx": 95,
+  "headCy": 54,
+  "headW": 133
+ },
+ "male/pose-stretching": {
+  "w": 124,
+  "h": 185,
+  "neckY": 78,
+  "headCx": 74,
+  "headCy": 43,
+  "headW": 99
+ },
+ "male/pose-walking": {
+  "w": 116,
+  "h": 187,
+  "neckY": 71,
+  "headCx": 67,
+  "headCy": 39,
+  "headW": 87
+ },
+ "female/outraw-0": {
+  "w": 117,
+  "h": 290,
+  "neckY": 80,
+  "headCx": 50,
+  "headCy": 44,
+  "headW": 100
+ },
+ "female/outraw-1": {
+  "w": 122,
+  "h": 305,
+  "neckY": 84,
+  "headCx": 52,
+  "headCy": 46,
+  "headW": 103
+ },
+ "female/outraw-2": {
+  "w": 126,
+  "h": 305,
+  "neckY": 88,
+  "headCx": 56,
+  "headCy": 48,
+  "headW": 102
+ },
+ "female/outraw-3": {
+  "w": 127,
+  "h": 298,
+  "neckY": 103,
+  "headCx": 56,
+  "headCy": 57,
+  "headW": 109
+ },
+ "female/outraw-4": {
+  "w": 124,
+  "h": 299,
+  "neckY": 77,
+  "headCx": 52,
+  "headCy": 42,
+  "headW": 102
+ },
+ "female/outraw-5": {
+  "w": 119,
+  "h": 306,
+  "neckY": 89,
+  "headCx": 50,
+  "headCy": 49,
+  "headW": 99
+ },
+ "female/pose-jumping": {
+  "w": 136,
+  "h": 196,
+  "neckY": 93,
+  "headCx": 67,
+  "headCy": 51,
+  "headW": 101
+ },
+ "female/pose-running": {
+  "w": 127,
+  "h": 188,
+  "neckY": 74,
+  "headCx": 78,
+  "headCy": 41,
+  "headW": 95
+ },
+ "female/pose-stretching": {
+  "w": 121,
+  "h": 192,
+  "neckY": 84,
+  "headCx": 76,
+  "headCy": 46,
+  "headW": 87
+ },
+ "female/pose-walking": {
+  "w": 106,
+  "h": 193,
+  "neckY": 66,
+  "headCx": 59,
+  "headCy": 36,
+  "headW": 92
+ }
+}

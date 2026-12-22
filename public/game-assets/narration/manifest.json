@@ -1,0 +1,23 @@
+{
+  "voice": "EXAVITQu4vr4xnSDxMaL",
+  "model": "eleven_multilingual_v2",
+  "generated": [
+    "creator_welcome",
+    "room_welcome",
+    "fridge_guide",
+    "diet_super",
+    "diet_good",
+    "diet_unhealthy",
+    "diet_overfull",
+    "hungry_warning",
+    "exercise_guide",
+    "exercise_great",
+    "exercise_low_energy",
+    "exercise_too_much",
+    "store_guide",
+    "store_bought",
+    "learn_guide",
+    "learn_reward",
+    "settings_guide"
+  ]
+}
